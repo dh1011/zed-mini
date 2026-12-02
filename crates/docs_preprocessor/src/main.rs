@@ -847,6 +847,9 @@ fn title_regex() -> &'static Regex {
     TITLE_REGEX.get_or_init(|| Regex::new(r"<title>\s*(.*?)\s*</title>").unwrap())
 }
 
+const ACTION_LIST_HTML_START: &str = "<dl style=\"line-height: 1.8;\">\n";
+const ACTION_LIST_HTML_END: &str = "</dl>\n";
+
 fn generate_big_table_of_actions() -> String {
     let actions = &ALL_ACTIONS.actions;
     let mut output = String::new();
@@ -855,7 +858,7 @@ fn generate_big_table_of_actions() -> String {
     actions_sorted.sort_by_key(|a| a.name.as_str());
 
     // Start the definition list with custom styling for better spacing
-    output.push_str("<dl style=\"line-height: 1.8;\">\n");
+    output.push_str(ACTION_LIST_HTML_START);
 
     for action in actions_sorted.into_iter() {
         // Add the humanized action name as the term with margin
@@ -893,9 +896,53 @@ fn generate_big_table_of_actions() -> String {
     }
 
     // Close the definition list
-    output.push_str("</dl>\n");
+    output.push_str(ACTION_LIST_HTML_END);
 
     output
+}
+
+fn action_list_markdown(actions: &[ActionDef]) -> String {
+    let mut actions = actions.iter().collect::<Vec<_>>();
+    actions.sort_by_key(|action| action.name.as_str());
+
+    let mut output = String::new();
+    for action in actions {
+        output.push_str("## `");
+        output.push_str(&action.human_name);
+        output.push_str("`\n\n");
+        if let Some(description) = &action.docs {
+            output.push_str(description.trim());
+            output.push_str("\n\n");
+        }
+        output.push_str("Keymap Name: `");
+        output.push_str(&action.name);
+        output.push_str("`\n\n");
+        if let Some((first, rest)) = action.deprecated_aliases.split_first() {
+            output.push_str("Deprecated Alias(es): `");
+            output.push_str(first);
+            output.push('`');
+            for alias in rest {
+                output.push_str(", `");
+                output.push_str(alias);
+                output.push('`');
+            }
+            output.push_str("\n\n");
+        }
+    }
+    output
+}
+
+fn replace_action_list_for_markdown<'a>(contents: &'a str, actions: &[ActionDef]) -> Cow<'a, str> {
+    let Some(start) = contents.find(ACTION_LIST_HTML_START) else {
+        return Cow::Borrowed(contents);
+    };
+    let Some(end) = contents[start..].find(ACTION_LIST_HTML_END) else {
+        return Cow::Borrowed(contents);
+    };
+    let end = start + end + ACTION_LIST_HTML_END.len();
+    let mut contents = contents.to_string();
+    contents.replace_range(start..end, &action_list_markdown(actions));
+    Cow::Owned(contents)
 }
 
 fn keymap_schema_for_actions(

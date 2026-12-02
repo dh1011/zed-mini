@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use crate::FRONT_MATTER_COMMENT;
+use crate::{ALL_ACTIONS, FRONT_MATTER_COMMENT, replace_action_list_for_markdown};
 
 #[derive(Debug)]
 pub(crate) struct DocsPage {
@@ -63,7 +63,13 @@ fn copy_markdown_sources(destination: &Path, site_url: &str, pages: &[DocsPage])
                 format!("failed to create markdown destination {}", parent.display())
             })?;
         }
-        let contents = rewrite_docs_links(&markdown_source_contents(&page.content), site_url);
+        let contents = markdown_source_contents(&page.content);
+        let contents = if page.source_path == Path::new("all-actions.md") {
+            replace_action_list_for_markdown(&contents, &ALL_ACTIONS.actions)
+        } else {
+            contents.as_str().into()
+        };
+        let contents = rewrite_docs_links(&contents, site_url);
         std::fs::write(
             &destination,
             add_llms_markdown_directive(&contents, site_url),
